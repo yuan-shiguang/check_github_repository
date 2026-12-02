@@ -7,25 +7,35 @@ on:
         description: '仓库完整链接（如 https://github.com/owner/repo.git）'
         required: true
         type: string
+      depth:
+        description: '克隆深度；留空或 0 表示完整克隆'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   pack-and-upload:
     runs-on: ubuntu-latest
     steps:
-      - name: 克隆仓库（浅克隆 depth=1，保留 .git）
+      - name: 克隆仓库（保留 .git）
         run: |
-          git clone --depth 1 "${{ inputs.repo_url }}" repo
-          cd repo
-          # 输出仓库名用于后续命名
-          REPO_NAME=$(basename "${{ inputs.repo_url }}" .git)
-          echo "REPO_NAME=$REPO_NAME" >> $GITHUB_ENV
+          REPO_URL="${{ inputs.repo_url }}"
+          DEPTH="${{ inputs.depth }}"
+          if [ -z "$DEPTH" ] || [ "$DEPTH" = "0" ]; then
+            echo "完整克隆"
+            git clone "$REPO_URL" repo
+          else
+            echo "浅克隆 depth=$DEPTH"
+            git clone --depth "$DEPTH" "$REPO_URL" repo
+          fi
+          REPO_NAME=$(basename "$REPO_URL" .git)
+          echo "REPO_NAME=$REPO_NAME" >> "$GITHUB_ENV"
 
       - name: 使用 tar.gz 压缩仓库（保留 .git）
         run: |
-          tar -czf "${{ env.REPO_NAME }}-$(date +%Y%m%d%H%M%S).tar.gz" repo
-          # 记录压缩包文件名
-          ARCHIVE=$(ls *.tar.gz)
-          echo "ARCHIVE=$ARCHIVE" >> $GITHUB_ENV
+          ARCHIVE="${REPO_NAME}-$(date +%Y%m%d%H%M%S).tar.gz"
+          tar -czf "$ARCHIVE" repo
+          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
 
       - name: 上传压缩包作为 Artifact
         uses: actions/upload-artifact@v4
